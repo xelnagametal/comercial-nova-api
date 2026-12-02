@@ -17,6 +17,8 @@ info:
     **Concurrencia:** registrar una venta bloquea las filas de los productos dentro de una transacción.
     Si no alcanza el stock responde 409 con los productos faltantes y no guarda nada. Editar un
     producto usa bloqueo optimista con `version` (409 si otro usuario lo modificó antes).
+    La prueba de ventas simultáneas de la última unidad se puede ejecutar desde el navegador en
+    [/concurrencia/](../concurrencia/).
 servers:
   - url: /api
     description: Mismo host que sirve esta documentación

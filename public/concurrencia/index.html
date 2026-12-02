@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Comercial Nova API · Prueba de concurrencia</title>
+    <style>
+        :root { --ok: #1a7f37; --error: #cf222e; --aviso: #9a6700; --borde: #d0d7de; --suave: #f6f8fa; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #fff; }
+        main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+        h1 { font-size: 1.6rem; margin: 0 0 4px; }
+        h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+        p { margin: 8px 0; }
+        a { color: #0969da; }
+        form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; padding: 16px; border: 1px solid var(--borde); border-radius: 8px; background: var(--suave); }
+        label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; font-weight: 600; }
+        label small { font-weight: 400; color: #59636e; }
+        input { font: inherit; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 6px; }
+        button { grid-column: 1 / -1; justify-self: start; font: inherit; font-weight: 600; padding: 8px 20px; border: 0; border-radius: 6px; background: #1f6feb; color: #fff; cursor: pointer; }
+        button:disabled { background: #8c959f; cursor: wait; }
+        #pasos { font-family: ui-monospace, monospace; font-size: .85rem; background: #1f2328; color: #e6edf3; padding: 12px; border-radius: 8px; white-space: pre-wrap; min-height: 3em; }
+        .veredicto { padding: 12px 16px; border-radius: 8px; font-weight: 600; margin: 16px 0; }
+        .veredicto.ok { background: #dafbe1; color: var(--ok); }
+        .veredicto.mal { background: #ffebe9; color: var(--error); }
+        .cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+        .cifra { border: 1px solid var(--borde); border-radius: 8px; padding: 12px; }
+        .cifra b { display: block; font-size: 1.8rem; line-height: 1.2; }
+        .cifra span { font-size: .85rem; color: #59636e; }
+        table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+        th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--borde); }
+        td.barra { width: 50%; }
+        .pista { position: relative; height: 14px; background: var(--suave); border-radius: 3px; }
+        .tramo { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+        .s201 { color: var(--ok); font-weight: 700; } .tramo.s201 { background: var(--ok); }
+        .s409 { color: var(--aviso); font-weight: 700; } .tramo.s409 { background: #d4a72c; }
+        .sotro { color: var(--error); font-weight: 700; } .tramo.sotro { background: var(--error); }
+        pre { background: var(--suave); padding: 12px; border-radius: 8px; overflow-x: auto; font-size: .85rem; }
+        .error { color: var(--error); font-weight: 600; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Prueba de los veinte vendedores</h1>
+    <p>¿Qué pasa si veinte vendedores intentan vender a la vez el último producto disponible? Esta página deja un producto con <b>una sola unidad</b> y lanza las ventas <b>al mismo tiempo</b> contra la API de este servidor. Solo una debe aceptarse (201); las demás deben rechazarse por falta de stock (409), y el stock debe quedar en 0.</p>
+    <p>Cada ejecución cambia el stock del producto y registra una factura nueva. Se puede repetir: la prueba vuelve a dejar el stock en 1. Documentación de la API: <a href="../swagger/">Swagger</a>.</p>
+
+    <form id="formulario">
+        <label>Correo del administrador
+            <input name="email" type="email" value="admin@example.com" required>
+        </label>
+        <label>Contraseña del administrador
+            <input name="password" type="password" required>
+        </label>
+        <label>Ventas simultáneas
+            <input name="peticiones" type="number" min="2" max="50" value="20" required>
+        </label>
+        <label>ID del producto <small>Opcional: si se deja vacío, el primer producto activo</small>
+            <input name="productoId" type="number" min="1">
+        </label>
+        <label>Correo del vendedor <small>Opcional: si se deja vacío, el primer vendedor activo</small>
+            <input name="vendedorEmail" type="email">
+        </label>
+        <label>Contraseña del vendedor
+            <input name="vendedorPassword" type="password" value="password" required>
+        </label>
+        <button type="submit">Ejecutar la prueba</button>
+    </form>
+
+    <h2>Pasos</h2>
+    <div id="pasos">Esperando…</div>
+
+    <section id="resultado" hidden></section>
+</main>
+
+<script type="module">
+    import { ejecutarPrueba } from './prueba.js';
+
+    const formulario = document.getElementById('formulario');
+    const pasos = document.getElementById('pasos');
+    const resultado = document.getElementById('resultado');
+
+    const escapar = (texto) => String(texto).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const ms = (valor) => `${Math.round(valor)} ms`;
+    const clase = (status) => (status === 201 ? 's201' : status === 409 ? 's409' : 'sotro');
+
+    function pintar(r) {
+        const otros = Object.entries(r.porCodigo).filter(([codigo]) => codigo !== '201' && codigo !== '409');
+        const llegadas = r.ventas.map((v) => v.llegada).sort((a, b) => a - b);
+        const escala = Math.max(r.duracionTotal, 1);
+
+        const filas = r.ventas.map((v) => `
+            <tr>
+                <td>${v.numero}</td>
+                <td class="${clase(v.status)}">${v.status || 'error de red'}</td>
+                <td>${ms(v.salida)}</td>
+                <td>${ms(v.llegada)}</td>
+                <td class="barra"><div class="pista"><div class="tramo ${clase(v.status)}" style="left:${(v.salida / escala) * 100}%;width:${Math.max(((v.llegada - v.salida) / escala) * 100, 0.5)}%"></div></div></td>
+            </tr>`).join('');
+
+        resultado.innerHTML = `
+            <h2>Resultado</h2>
+            <div class="veredicto ${r.correcta ? 'ok' : 'mal'}">
+                ${r.correcta
+                    ? `Correcto: de ${r.peticiones} ventas simultáneas solo ${r.facturas.length} se aceptó y el stock quedó en ${r.stockDespues}. No se vendió de más.`
+                    : 'Revisar: el resultado no es el esperado (más ventas aceptadas que unidades, stock incorrecto o errores del servidor).'}
+            </div>
+            <p>Producto <b>${escapar(r.producto.codigo)}</b> (id ${r.producto.id}) · ${escapar(r.producto.nombre)} · vendedor ${escapar(r.vendedor)}</p>
+            <div class="cifras">
+                <div class="cifra"><b>${r.stockAntes}</b><span>stock antes</span></div>
+                <div class="cifra"><b class="s201">${r.porCodigo[201] ?? 0}</b><span>ventas aceptadas (201)</span></div>
+                <div class="cifra"><b class="s409">${r.porCodigo[409] ?? 0}</b><span>rechazadas sin stock (409)</span></div>
+                ${otros.map(([codigo, n]) => `<div class="cifra"><b class="sotro">${n}</b><span>respuestas ${codigo === '0' ? 'con error de red' : `HTTP ${codigo}`}</span></div>`).join('')}
+                <div class="cifra"><b>${r.stockDespues}</b><span>stock después</span></div>
+                <div class="cifra"><b>${r.ventasHoy}</b><span>ventas del producto hoy en el kardex</span></div>
+            </div>
+            <p>Factura emitida: <b>${r.facturas.map(escapar).join(', ') || 'ninguna'}</b></p>
+
+            <h2>Tiempos</h2>
+            <p>Las ${r.peticiones} ventas salieron del navegador en ${ms(llegadas.length ? r.ventas.reduce((m, v) => Math.max(m, v.salida), 0) : 0)} y todas las respuestas llegaron en ${ms(r.duracionTotal)}. La primera respuesta llegó a los ${ms(llegadas[0] ?? 0)} y la última a los ${ms(llegadas.at(-1) ?? 0)}. Cada barra va desde que sale la venta hasta que llega su respuesta.</p>
+            <table>
+                <thead><tr><th>#</th><th>HTTP</th><th>Salida</th><th>Llegada</th><th>Duración</th></tr></thead>
+                <tbody>${filas}</tbody>
+            </table>
+
+            ${r.ejemplo409 ? `<h2>Respuesta de una venta rechazada</h2><pre>${escapar(JSON.stringify(r.ejemplo409, null, 2))}</pre>` : ''}`;
+        resultado.hidden = false;
+    }
+
+    formulario.addEventListener('submit', async (evento) => {
+        evento.preventDefault();
+        const datos = new FormData(formulario);
+        const boton = formulario.querySelector('button');
+
+        boton.disabled = true;
+        boton.textContent = 'Ejecutando…';
+        resultado.hidden = true;
+        pasos.textContent = '';
+        const avisar = (mensaje) => { pasos.textContent += `${mensaje}\n`; };
+
+        try {
+            const r = await ejecutarPrueba({
+                email: datos.get('email'),
+                password: datos.get('password'),
+                peticiones: Number(datos.get('peticiones')),
+                productoId: datos.get('productoId') ? Number(datos.get('productoId')) : null,
+                vendedorEmail: datos.get('vendedorEmail') || null,
+                vendedorPassword: datos.get('vendedorPassword'),
+                avisar,
+            });
+            avisar('Listo.');
+            pintar(r);
+        } catch (error) {
+            pasos.innerHTML += `<span class="error">${escapar(error.message)}</span>\n`;
+        } finally {
+            boton.disabled = false;
+            boton.textContent = 'Ejecutar la prueba';
+        }
+    });
+</script>
+</body>
+</html>

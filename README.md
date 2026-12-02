@@ -210,6 +210,17 @@ Los tests usan SQLite en memoria (ver `phpunit.xml`). SQLite no tiene bloqueo po
 vendor/bin/pint --dirty
 ```
 
+## Prueba de concurrencia
+
+`tests/Concurrencia/demo-concurrencia.sh` simula a varios vendedores comprando a la vez la última unidad de un producto. Deja en 1 el stock del primer producto activo y lanza N ventas simultáneas de esa unidad: solo una debe responder `201`, el resto `409`, y el stock final debe quedar en 0.
+
+```bash
+bash tests/Concurrencia/demo-concurrencia.sh http://127.0.0.1:8000 20
+bash tests/Concurrencia/demo-concurrencia.sh https://comercial-nova-api.wasmer.app 20
+```
+
+Se ejecuta desde la máquina local (necesita `bash`, `curl`, `xargs` y `php`) contra la URL indicada y requiere los datos de prueba sembrados. En local hay que usar MySQL y levantar el servidor con `PHP_CLI_SERVER_WORKERS=20 php artisan serve --no-reload`; con SQLite o un solo proceso la prueba no demuestra el bloqueo. Cada ejecución hace dos logins, que cuentan para el límite de 6 por minuto.
+
 ## Despliegue
 
 El build de producción se define en el archivo `Anybuild`:

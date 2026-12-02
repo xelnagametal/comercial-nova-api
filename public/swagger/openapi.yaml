@@ -3,14 +3,20 @@ info:
   title: Comercial Nova API
   version: 1.0.0
   description: |
-    API REST del sistema comercial (maestros de usuarios, roles, categorías, clientes y productos).
+    API REST del sistema comercial: maestros (usuarios, roles, categorías, clientes y productos),
+    ventas con emisión y anulación de facturas, y kardex de inventario.
 
     **Autenticación:** obtén un token con `POST /login` y pulsa **Authorize** pegando solo el token
     (Swagger añade el prefijo `Bearer`). Usuario de prueba del seeder: `admin@example.com` / `password`.
 
-    **Permisos:** cada acción de los maestros exige el permiso `{recurso}.{accion}`
-    (`ver`, `crear`, `editar`, `eliminar`). Sin él la API responde 403. Los usuarios reciben
-    permisos solo a través de sus roles; los permisos de cada rol se gestionan en `/roles`.
+    **Permisos:** cada acción exige el permiso `{recurso}.{accion}`
+    (`ver`, `crear`, `editar`, `eliminar`; en ventas también `ver_todas` y `anular`, y en inventario
+    `ajustar`). Sin él la API responde 403. Los usuarios reciben permisos solo a través de sus roles;
+    los permisos de cada rol se gestionan en `/roles`.
+
+    **Concurrencia:** registrar una venta bloquea las filas de los productos dentro de una transacción.
+    Si no alcanza el stock responde 409 con los productos faltantes y no guarda nada. Editar un
+    producto usa bloqueo optimista con `version` (409 si otro usuario lo modificó antes).
 servers:
   - url: /api
     description: Mismo host que sirve esta documentación
@@ -23,6 +29,8 @@ tags:
   - name: Categorías
   - name: Clientes
   - name: Productos
+  - name: Ventas
+  - name: Inventario
 
 security:
   - bearerAuth: []
@@ -338,6 +346,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
+        - { name: search, in: query, description: Busca en el nombre o la identificación., schema: { type: string, maxLength: 255 } }
+        - $ref: '#/components/parameters/Activo'
       responses:
         '200':
           description: Página de clientes
@@ -351,6 +361,7 @@ paths:
                       data: { type: array, items: { $ref: '#/components/schemas/Cliente' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [Clientes]
       summary: Crear cliente
@@ -411,6 +422,9 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
+        - { name: search, in: query, description: Busca en el nombre o el código., schema: { type: string, maxLength: 255 } }
+        - { name: categoria_id, in: query, schema: { type: integer } }
+        - $ref: '#/components/parameters/Activo'
       responses:
         '200':
           description: Página de productos
@@ -424,10 +438,11 @@ paths:
                       data: { type: array, items: { $ref: '#/components/schemas/Producto' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [Productos]
       summary: Crear producto
-      description: 'Permiso: `productos.crear`. Se crea con stock 0 (el stock entra por movimientos de inventario).'
+      description: 'Permiso: `productos.crear`. Se crea con stock 0 (el stock entra con `POST /movimientos-inventario`).'
       requestBody:
         required: true
         content:
@@ -485,6 +500,148 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /ventas:
+    get:
+      tags: [Ventas]
+      summary: Listar ventas (facturas)
+      description: |
+        Permiso: `ventas.ver`. Sin `ventas.ver_todas` solo devuelve las facturas que emitió el usuario.
+        Incluye cliente y vendedor; de la más reciente a la más antigua.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - { name: numero, in: query, description: Coincidencia parcial., schema: { type: string, maxLength: 17 } }
+        - { name: estado, in: query, schema: { type: string, enum: [emitida, anulada] } }
+        - { name: cliente_id, in: query, schema: { type: integer } }
+        - { name: user_id, in: query, description: Vendedor que emitió la factura., schema: { type: integer } }
+        - { name: desde, in: query, description: Fecha de emisión desde (inclusive)., schema: { type: string, format: date } }
+        - { name: hasta, in: query, description: Fecha de emisión hasta (inclusive)., schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Página de facturas (sin líneas)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Factura' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [Ventas]
+      summary: Registrar venta (emitir factura)
+      description: |
+        Permiso: `ventas.crear`. En una sola transacción bloquea los productos, verifica el stock,
+        emite la factura con número secuencial, guarda sus líneas, descuenta el stock y registra los
+        movimientos de inventario. Precios e IVA se toman del producto guardado, no de la petición.
+
+        Si algún producto no tiene stock suficiente responde **409** con la lista de faltantes y no
+        guarda nada: es lo que recibe el vendedor que llega tarde a la última unidad.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VentaInput' }
+      responses:
+        '201': { $ref: '#/components/responses/FacturaItem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/StockInsuficiente' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /ventas/{factura}:
+    parameters:
+      - { name: factura, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Ventas]
+      summary: Ver factura con sus líneas
+      description: 'Permiso: `ventas.ver`. Sin `ventas.ver_todas`, una factura de otro vendedor responde 404.'
+      responses:
+        '200': { $ref: '#/components/responses/FacturaItem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /ventas/{factura}/anular:
+    parameters:
+      - { name: factura, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Ventas]
+      summary: Anular factura
+      description: |
+        Permiso: `ventas.anular`. Cambia el estado a `anulada` sin borrar la factura, devuelve sus
+        unidades al stock y registra movimientos de tipo `anulacion`. Responde 409 si ya estaba anulada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo: { type: string, maxLength: 255, example: Cliente devolvió la compra }
+      responses:
+        '200': { $ref: '#/components/responses/FacturaItem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /movimientos-inventario:
+    get:
+      tags: [Inventario]
+      summary: Listar movimientos de inventario (kardex)
+      description: 'Permiso: `inventario.ver`. Del más reciente al más antiguo.'
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - { name: producto_id, in: query, schema: { type: integer } }
+        - { name: tipo, in: query, schema: { type: string, enum: [entrada, ajuste, venta, anulacion] } }
+        - { name: desde, in: query, schema: { type: string, format: date } }
+        - { name: hasta, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Página de movimientos
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Paginated'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/MovimientoInventario' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [Inventario]
+      summary: Registrar entrada o ajuste de stock
+      description: |
+        Permiso: `inventario.ajustar`. Bloquea el producto, cambia su stock (sin tocar su `version`) y
+        registra el movimiento. Responde 409 si un ajuste negativo dejaría el stock bajo cero.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MovimientoInventarioInput' }
+      responses:
+        '201':
+          description: Movimiento registrado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MovimientoInventario' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/StockInsuficiente' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -502,6 +659,11 @@ components:
       in: query
       description: Tamaño de página, acotado entre 1 y 100.
       schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+    Activo:
+      name: activo
+      in: query
+      description: Filtra por registros activos (1) o inactivos (0).
+      schema: { type: boolean }
 
   schemas:
     Timestamps:
@@ -651,6 +813,107 @@ components:
             si no se envía se conserva la imagen guardada y si se envía `null` se elimina.
           example: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
 
+    Factura:
+      allOf:
+        - type: object
+          properties:
+            id: { type: integer, example: 1 }
+            numero: { type: string, example: 001-001-000000001 }
+            fecha_emision: { type: string, format: date-time }
+            estado: { type: string, enum: [emitida, anulada] }
+            forma_pago: { type: string, enum: [efectivo, tarjeta, transferencia] }
+            subtotal_iva_0: { type: string, example: '2.50' }
+            subtotal_iva_15: { type: string, example: '19.00' }
+            descuento: { type: string, example: '1.00' }
+            iva: { type: string, example: '2.85' }
+            total: { type: string, example: '24.35' }
+            observacion: { type: string, nullable: true }
+            cliente: { $ref: '#/components/schemas/Cliente' }
+            vendedor:
+              type: object
+              properties:
+                id: { type: integer, example: 2 }
+                name: { type: string, example: María López }
+            detalles:
+              type: array
+              description: Solo en el detalle, el registro y la anulación.
+              items: { $ref: '#/components/schemas/DetalleFactura' }
+        - $ref: '#/components/schemas/Timestamps'
+    DetalleFactura:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        producto_id: { type: integer, example: 1 }
+        codigo_producto: { type: string, description: Copia del código al momento de vender, example: P-001 }
+        descripcion: { type: string, description: Copia del nombre al momento de vender, example: Laptop Lenovo IdeaPad 3 }
+        cantidad: { type: integer, example: 2 }
+        precio_unitario: { type: string, example: '10.00' }
+        descuento: { type: string, example: '1.00' }
+        subtotal: { type: string, example: '19.00' }
+        porcentaje_iva: { type: string, example: '15.00' }
+        valor_iva: { type: string, example: '2.85' }
+        total: { type: string, example: '21.85' }
+    VentaInput:
+      type: object
+      required: [cliente_id, forma_pago, items]
+      properties:
+        cliente_id: { type: integer, description: Cliente activo y no eliminado, example: 1 }
+        forma_pago: { type: string, enum: [efectivo, tarjeta, transferencia], example: efectivo }
+        observacion: { type: string, maxLength: 1000, nullable: true }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [producto_id, cantidad]
+            properties:
+              producto_id: { type: integer, description: Producto activo, sin repetir en la venta, example: 1 }
+              cantidad: { type: integer, minimum: 1, maximum: 100000, example: 2 }
+              descuento:
+                type: number
+                minimum: 0
+                nullable: true
+                description: Descuento en dólares de la línea, hasta 2 decimales; no puede superar cantidad × precio.
+                example: 1.00
+    MovimientoInventario:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        tipo: { type: string, enum: [entrada, ajuste, venta, anulacion] }
+        cantidad: { type: integer, description: Con signo, negativa en salidas, example: -2 }
+        stock_resultante: { type: integer, example: 3 }
+        motivo: { type: string, nullable: true }
+        producto:
+          type: object
+          properties:
+            id: { type: integer }
+            codigo: { type: string }
+            nombre: { type: string }
+        usuario:
+          type: object
+          properties:
+            id: { type: integer }
+            name: { type: string }
+        factura:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer }
+            numero: { type: string }
+        created_at: { type: string, format: date-time }
+    MovimientoInventarioInput:
+      type: object
+      required: [producto_id, tipo, cantidad]
+      properties:
+        producto_id: { type: integer, example: 1 }
+        tipo: { type: string, enum: [entrada, ajuste], example: entrada }
+        cantidad:
+          type: integer
+          description: 'Entrada: positiva. Ajuste: con signo y distinta de cero. Máx. 100000 en valor absoluto.'
+          example: 10
+        motivo: { type: string, maxLength: 255, nullable: true, description: Obligatorio en los ajustes, example: Compra a proveedor }
+
     Paginated:
       type: object
       properties:
@@ -718,6 +981,36 @@ components:
             type: object
             properties:
               data: { $ref: '#/components/schemas/Producto' }
+    FacturaItem:
+      description: Factura con cliente, vendedor y líneas
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/components/schemas/Factura' }
+    StockInsuficiente:
+      description: No hay stock suficiente; no se guardó nada
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              productos:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    producto_id: { type: integer }
+                    codigo: { type: string }
+                    nombre: { type: string }
+                    stock_disponible: { type: integer }
+                    cantidad_solicitada: { type: integer }
+          example:
+            message: Stock insuficiente. Otro usuario pudo haber vendido estas unidades; recargue el stock e intente de nuevo.
+            productos:
+              - { producto_id: 4, codigo: P-004, nombre: Audífonos JBL Tune 510, stock_disponible: 0, cantidad_solicitada: 1 }
     Unauthenticated:
       description: Falta el token o no es válido
       content:

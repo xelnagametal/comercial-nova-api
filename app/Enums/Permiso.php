@@ -33,4 +33,12 @@ enum Permiso: string
     case ProductosCrear = 'productos.crear';
     case ProductosEditar = 'productos.editar';
     case ProductosEliminar = 'productos.eliminar';
+
+    case VentasVer = 'ventas.ver';
+    case VentasVerTodas = 'ventas.ver_todas';
+    case VentasCrear = 'ventas.crear';
+    case VentasAnular = 'ventas.anular';
+
+    case InventarioVer = 'inventario.ver';
+    case InventarioAjustar = 'inventario.ajustar';
 }

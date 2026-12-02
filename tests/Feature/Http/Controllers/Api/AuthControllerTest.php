@@ -40,6 +40,8 @@ describe('login', function () {
                 'clientes.editar',
                 'clientes.ver',
                 'productos.ver',
+                'ventas.crear',
+                'ventas.ver',
             ]);
     });
 

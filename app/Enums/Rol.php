@@ -25,6 +25,8 @@ enum Rol: string
                 Permiso::ClientesVer,
                 Permiso::ClientesCrear,
                 Permiso::ClientesEditar,
+                Permiso::VentasVer,
+                Permiso::VentasCrear,
             ],
         };
     }

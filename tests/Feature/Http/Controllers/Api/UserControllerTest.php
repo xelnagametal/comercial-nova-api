@@ -46,7 +46,7 @@ it('shows a user with roles and permissions', function () {
 
     $response->assertOk()
         ->assertJsonPath('data.roles', ['administrador'])
-        ->assertJsonCount(21, 'data.permisos');
+        ->assertJsonCount(27, 'data.permisos');
 });
 
 it('creates a user with the given role and a hashed password', function () {

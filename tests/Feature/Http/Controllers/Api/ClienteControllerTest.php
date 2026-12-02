@@ -39,6 +39,21 @@ it('lists clients ordered by name and paginated', function () {
         ->assertJsonPath('meta.last_page', 2);
 });
 
+it('searches active clients by name or identification', function () {
+    $buscado = Cliente::factory()->create(['nombre' => 'Juan Vélez', 'identificacion' => '0912345678']);
+    Cliente::factory()->create(['nombre' => 'Ana Pérez', 'identificacion' => '1700000001']);
+    Cliente::factory()->inactivo()->create(['nombre' => 'Juan Inactivo']);
+
+    $this->getJson('/api/clientes?search=juan&activo=1')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $buscado->id);
+    $this->getJson('/api/clientes?search=09123')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $buscado->id);
+});
+
 it('shows a client', function () {
     $cliente = Cliente::factory()->create();
 

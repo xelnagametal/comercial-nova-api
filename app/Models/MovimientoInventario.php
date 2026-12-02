@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TipoMovimiento;
 use Database\Factories\MovimientoInventarioFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
@@ -23,27 +24,33 @@ class MovimientoInventario extends Model
     public const UPDATED_AT = null;
 
     /**
+     * El producto movido, aunque se haya eliminado después (el kardex conserva su historial).
+     *
      * @return BelongsTo<Producto, $this>
      */
     public function producto(): BelongsTo
     {
-        return $this->belongsTo(Producto::class);
+        return $this->belongsTo(Producto::class)->withTrashed();
     }
 
     /**
+     * El usuario que registró el movimiento, aunque se haya eliminado después.
+     *
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     /**
+     * La factura que originó el movimiento (venta o anulación), aunque se haya eliminado después.
+     *
      * @return BelongsTo<Factura, $this>
      */
     public function factura(): BelongsTo
     {
-        return $this->belongsTo(Factura::class);
+        return $this->belongsTo(Factura::class)->withTrashed();
     }
 
     /**
@@ -54,6 +61,7 @@ class MovimientoInventario extends Model
     protected function casts(): array
     {
         return [
+            'tipo' => TipoMovimiento::class,
             'cantidad' => 'integer',
             'stock_resultante' => 'integer',
         ];

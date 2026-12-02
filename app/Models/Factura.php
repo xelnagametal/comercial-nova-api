@@ -2,8 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\EstadoFactura;
+use App\Enums\FormaPago;
+use App\Enums\Permiso;
 use Database\Factories\FacturaFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,21 +35,23 @@ class Factura extends Model
     use HasFactory, SoftDeletes;
 
     /**
+     * El cliente facturado, aunque se haya eliminado después (la factura conserva su historial).
+     *
      * @return BelongsTo<Cliente, $this>
      */
     public function cliente(): BelongsTo
     {
-        return $this->belongsTo(Cliente::class);
+        return $this->belongsTo(Cliente::class)->withTrashed();
     }
 
     /**
-     * El usuario vendedor que emitió la factura.
+     * El usuario vendedor que emitió la factura, aunque se haya eliminado después.
      *
      * @return BelongsTo<User, $this>
      */
     public function vendedor(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
     }
 
     /**
@@ -64,6 +71,20 @@ class Factura extends Model
     }
 
     /**
+     * Facturas que el usuario puede consultar: todas si tiene `ventas.ver_todas`, si no solo las suyas.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function visiblesPara(Builder $query, User $usuario): void
+    {
+        $query->when(
+            ! $usuario->can(Permiso::VentasVerTodas->value),
+            fn (Builder $query) => $query->whereBelongsTo($usuario, 'vendedor'),
+        );
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -77,6 +98,8 @@ class Factura extends Model
             'descuento' => 'decimal:2',
             'iva' => 'decimal:2',
             'total' => 'decimal:2',
+            'forma_pago' => FormaPago::class,
+            'estado' => EstadoFactura::class,
         ];
     }
 }

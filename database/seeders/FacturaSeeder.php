@@ -17,6 +17,7 @@ class FacturaSeeder extends Seeder
     /**
      * Emite facturas coherentes: detalles a partir de productos con stock,
      * totales recalculados, stock descontado y movimientos de venta registrados.
+     * Deja el contador de facturas en el último número emitido.
      */
     public function run(): void
     {
@@ -46,7 +47,6 @@ class FacturaSeeder extends Seeder
                         ]);
 
                     $producto->stock -= $detalle->cantidad;
-                    $producto->version++;
                     $producto->save();
 
                     MovimientoInventario::factory()
@@ -65,6 +65,8 @@ class FacturaSeeder extends Seeder
                 $this->recalcularTotales($factura);
             });
         }
+
+        DB::table('secuenciales')->where('nombre', 'facturas')->update(['valor' => 30]);
     }
 
     /**

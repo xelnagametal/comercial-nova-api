@@ -14,7 +14,8 @@ use Spatie\Permission\PermissionRegistrar;
  * Es idempotente: se puede volver a ejecutar tras cambiar los enums.
  *
  * El administrador siempre se sincroniza con todos los permisos. Los demás roles reciben
- * sus permisos por defecto solo al crearse, para no pisar los cambios hechos desde la API.
+ * sus permisos por defecto solo al crearse, para no pisar los cambios hechos desde la API;
+ * si ya existían, solo se les agregan los permisos por defecto que se acaban de crear.
  *
  * La caché de spatie se limpia a mano tras cada paso porque DatabaseSeeder usa
  * WithoutModelEvents y spatie solo la limpia mediante eventos de modelo.
@@ -29,8 +30,12 @@ class RolesYPermisosSeeder extends Seeder
         $registrar = app(PermissionRegistrar::class);
         $registrar->forgetCachedPermissions();
 
+        $permisosNuevos = [];
+
         foreach (PermisoEnum::cases() as $permiso) {
-            Permission::findOrCreate($permiso->value, 'web');
+            if (Permission::findOrCreate($permiso->value, 'web')->wasRecentlyCreated) {
+                $permisosNuevos[] = $permiso;
+            }
         }
 
         $registrar->forgetCachedPermissions();
@@ -41,6 +46,19 @@ class RolesYPermisosSeeder extends Seeder
             if ($rol === RolEnum::Administrador || $role->wasRecentlyCreated) {
                 $role->syncPermissions(
                     array_map(fn (PermisoEnum $permiso): string => $permiso->value, $rol->permisos()),
+                );
+
+                continue;
+            }
+
+            $permisosPorAgregar = array_filter(
+                $rol->permisos(),
+                fn (PermisoEnum $permiso): bool => in_array($permiso, $permisosNuevos, true),
+            );
+
+            if ($permisosPorAgregar !== []) {
+                $role->givePermissionTo(
+                    array_map(fn (PermisoEnum $permiso): string => $permiso->value, $permisosPorAgregar),
                 );
             }
         }

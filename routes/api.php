@@ -3,10 +3,12 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoriaController;
 use App\Http\Controllers\Api\ClienteController;
+use App\Http\Controllers\Api\MovimientoInventarioController;
 use App\Http\Controllers\Api\PermisoController;
 use App\Http\Controllers\Api\ProductoController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\VentaController;
 use Illuminate\Support\Facades\Route;
 
 // Ruta pública con límite de intentos contra fuerza bruta.
@@ -50,4 +52,17 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middlewareFor('store', 'can:productos.crear')
         ->middlewareFor('update', 'can:productos.editar')
         ->middlewareFor('destroy', 'can:productos.eliminar');
+
+    // Ventas: registrar una venta emite una factura; se anula sin borrarla.
+    Route::apiResource('ventas', VentaController::class)
+        ->only(['index', 'show', 'store'])
+        ->parameters(['ventas' => 'factura'])
+        ->middlewareFor(['index', 'show'], 'can:ventas.ver')
+        ->middlewareFor('store', 'can:ventas.crear');
+
+    Route::post('/ventas/{factura}/anular', [VentaController::class, 'anular'])->middleware('can:ventas.anular');
+
+    // Kardex: entradas y ajustes manuales; las ventas y anulaciones se registran solas.
+    Route::get('/movimientos-inventario', [MovimientoInventarioController::class, 'index'])->middleware('can:inventario.ver');
+    Route::post('/movimientos-inventario', [MovimientoInventarioController::class, 'store'])->middleware('can:inventario.ajustar');
 });

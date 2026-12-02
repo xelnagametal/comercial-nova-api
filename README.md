@@ -118,22 +118,59 @@ Sin token, o con un token vencido o revocado, la respuesta es `401`. Con token p
 
 - El permiso de `/api/users` usa el recurso `usuarios` (por ejemplo `usuarios.ver`).
 - `per_page` vale 15 por defecto y se limita entre 1 y 100.
+- **Filtros:** `GET /api/productos` acepta `search` (nombre o código), `categoria_id` y `activo`; `GET /api/clientes` acepta `search` (nombre o identificación) y `activo`.
 - **Usuarios:** se envía `roles` con la lista completa de roles (al menos uno, por ejemplo `["vendedor"]`); al editar reemplaza los actuales, así que para revocar un rol basta con no enviarlo. Al editar, la contraseña es opcional. Desactivar (`activo: false`) o eliminar un usuario revoca sus tokens. Un usuario no puede eliminarse a sí mismo ni quitarse el rol `administrador` (`409`).
 - **Roles:** se envía `name` y `permisos` con la lista completa de permisos del rol (puede ir vacía); al editar reemplaza los actuales y afecta a todos los usuarios con ese rol. El rol `administrador` no se puede editar ni eliminar, y no se puede eliminar un rol con usuarios (`409`).
 - **Categorías:** no se puede eliminar una categoría con productos (`409`).
-- **Productos:** no aceptan `stock`. Al editar hay que enviar la `version` leída; si otro usuario lo modificó antes, responde `409` (bloqueo optimista). La `imagen` es opcional y se guarda en base 64 como data URI (JPEG, PNG, WEBP o GIF, máx. 2 MB); al editar, si no se envía se conserva y con `null` se elimina.
+- **Productos:** no aceptan `stock` (entra con `POST /api/movimientos-inventario`). Al editar hay que enviar la `version` leída; si otro usuario lo modificó antes, responde `409` (bloqueo optimista). La `imagen` es opcional y se guarda en base 64 como data URI (JPEG, PNG, WEBP o GIF, máx. 2 MB); al editar, si no se envía se conserva y con `null` se elimina.
+
+### Ventas
+
+Registrar una venta emite una factura (tablas `facturas` y `detalle_facturas`). La lógica vive en `app/Services/VentaService.php`.
+
+| Método | Ruta | Permiso | Respuesta |
+| --- | --- | --- | --- |
+| GET | `/api/ventas` | `ventas.ver` | `200`, paginado; filtros `numero`, `estado`, `cliente_id`, `user_id`, `desde`, `hasta` |
+| POST | `/api/ventas` | `ventas.crear` | `201` con la factura y sus líneas; `409` si falta stock |
+| GET | `/api/ventas/{id}` | `ventas.ver` | `200` con las líneas |
+| POST | `/api/ventas/{id}/anular` | `ventas.anular` | `200`; `409` si ya estaba anulada |
+
+```json
+{
+  "cliente_id": 1,
+  "forma_pago": "efectivo",
+  "observacion": null,
+  "items": [{ "producto_id": 4, "cantidad": 2, "descuento": 0 }]
+}
+```
+
+- **Stock y concurrencia:** en una transacción se bloquean las filas de los productos (`SELECT ... FOR UPDATE`, en orden de id), se verifica el stock, se emite la factura, se descuenta el stock y se registra un movimiento `venta` por línea. Si un producto no alcanza responde `409` con `productos` (stock disponible y cantidad pedida) y no guarda nada. Con veinte ventas simultáneas de la última unidad, una responde `201` y diecinueve `409`.
+- **Precios:** el precio y el IVA se toman del producto guardado; la petición solo envía cantidades y descuentos por línea (en dólares, sin superar el importe de la línea).
+- **Número de factura:** `001-001-000000123`, secuencial y sin huecos. Sale de la fila `facturas` de la tabla `secuenciales`, bloqueada dentro de la misma transacción.
+- **Visibilidad:** con `ventas.ver_todas` se ven todas las facturas; sin él, solo las propias (la de otro vendedor responde `404`).
+- **Anular:** exige `motivo`; cambia el estado a `anulada` sin borrar la factura y devuelve las unidades con movimientos `anulacion`.
+
+### Inventario (kardex)
+
+| Método | Ruta | Permiso | Respuesta |
+| --- | --- | --- | --- |
+| GET | `/api/movimientos-inventario` | `inventario.ver` | `200`, paginado; filtros `producto_id`, `tipo`, `desde`, `hasta` |
+| POST | `/api/movimientos-inventario` | `inventario.ajustar` | `201`; `409` si un ajuste deja el stock bajo cero |
+
+- `tipo` es `entrada` (cantidad positiva) o `ajuste` (cantidad con signo y `motivo` obligatorio). Los movimientos `venta` y `anulacion` los registra la API.
+- Los cambios de stock no suben la `version` del producto: vender no debe hacer fallar con `409` a quien corrige un precio al mismo tiempo.
 
 ### Roles y permisos
 
 Los usuarios reciben permisos solo a través de sus roles (no hay permisos directos por usuario).
 
 - **Permisos:** siguen el formato `{recurso}.{accion}` y están definidos en `app/Enums/Permiso.php`, porque cada uno debe estar verificado por una ruta. Son de solo lectura: `GET /api/permisos` (permiso `permisos.ver`) devuelve el catálogo agrupado por recurso, útil para pintar la matriz de permisos de un rol. Tras añadir uno, ejecuta `php artisan db:seed --class=RolesYPermisosSeeder`.
-- **Roles:** se gestionan con el CRUD de `/api/roles`. Los roles por defecto están en `app/Enums/Rol.php`; el seeder siempre le da todos los permisos al `administrador`, pero a los demás roles solo les asigna sus permisos por defecto al crearlos, para no pisar los cambios hechos desde la API.
+- **Roles:** se gestionan con el CRUD de `/api/roles`. Los roles por defecto están en `app/Enums/Rol.php`; el seeder siempre le da todos los permisos al `administrador`, pero a los demás roles solo les asigna sus permisos por defecto al crearlos, para no pisar los cambios hechos desde la API. Si el rol ya existía, solo le agrega los permisos por defecto que se acaban de crear (por ejemplo, `ventas.crear` al desplegar las ventas).
 
 | Rol por defecto | Permisos |
 | --- | --- |
 | `administrador` | Todos (protegido) |
-| `vendedor` | `categorias.ver`, `productos.ver`, `clientes.ver`, `clientes.crear`, `clientes.editar` |
+| `vendedor` | `categorias.ver`, `productos.ver`, `clientes.ver`, `clientes.crear`, `clientes.editar`, `ventas.ver`, `ventas.crear` |
 
 ### Tokens
 
@@ -159,11 +196,13 @@ php artisan test --compact --filter="returns 401 when no token is provided"
 | `tests/Feature/Http/Controllers/Api/AuthControllerTest.php` | Login (con roles y permisos), `/api/me`, logout, usuarios inactivos o eliminados, vencimiento de tokens y límite de intentos |
 | `tests/Feature/Http/Controllers/Api/UserControllerTest.php` | CRUD de usuarios, asignación de varios roles, revocación de tokens y acceso denegado a vendedores |
 | `tests/Feature/Http/Controllers/Api/CategoriaControllerTest.php`, `ClienteControllerTest.php`, `ProductoControllerTest.php` | CRUD de los maestros, paginado, validaciones, permisos y bloqueo optimista de productos |
+| `tests/Feature/Http/Controllers/Api/VentaControllerTest.php` | Registro de ventas (totales, stock, kardex, numeración), `409` sin stock sin guardar nada, validaciones, visibilidad por vendedor y anulación |
+| `tests/Feature/Http/Controllers/Api/MovimientoInventarioControllerTest.php` | Kardex con filtros, entradas, ajustes, `409` con stock negativo y acceso denegado a vendedores |
 | `tests/Feature/Http/Controllers/Api/RoleControllerTest.php`, `PermisoControllerTest.php` | CRUD de roles con sincronización de permisos, rol administrador protegido y catálogo de permisos |
-| `tests/Feature/Database/RolesYPermisosSeederTest.php` | Permisos de cada rol y re-ejecución sin pisar cambios hechos por API |
+| `tests/Feature/Database/RolesYPermisosSeederTest.php` | Permisos de cada rol, re-ejecución sin pisar cambios hechos por API y permisos nuevos para roles existentes |
 | `tests/Unit/ArchTest.php` | Reglas de arquitectura: sin funciones de depuración ni funciones inseguras, y controladores que extienden el controlador base |
 
-Los tests usan SQLite en memoria (ver `phpunit.xml`).
+Los tests usan SQLite en memoria (ver `phpunit.xml`). SQLite no tiene bloqueo por fila, así que la concurrencia de ventas se comprueba contra MySQL con veinte peticiones simultáneas.
 
 ## Estilo de código
 
@@ -185,11 +224,13 @@ Las variables de producción van en `.env.production`, que no se versiona.
 ## Estructura
 
 ```
-app/Enums/                  Roles y permisos
+app/Enums/                  Roles, permisos, estados de factura, formas de pago y tipos de movimiento
+app/Exceptions/             Excepciones de negocio (stock insuficiente → 409)
 app/Http/Controllers/Api/   Controladores de la API
-app/Http/Requests/          Validación de los maestros
+app/Http/Requests/          Validación de los maestros, ventas y movimientos
 app/Http/Resources/         Formato JSON de las respuestas
 app/Models/                 Modelos Eloquent
+app/Services/               Reglas de negocio de ventas e inventario
 routes/api.php              Rutas de la API
 routes/console.php          Tareas programadas
 database/migrations/        Migraciones

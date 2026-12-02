@@ -45,6 +45,24 @@ it('lists products with their category, ordered by name and paginated', function
         ->assertJsonPath('meta.total', 2);
 });
 
+it('searches products by name or code and filters them by category and status', function () {
+    $laptops = Categoria::factory()->create();
+    $buscado = Producto::factory()->for($laptops)->create(['nombre' => 'Laptop Lenovo IdeaPad', 'codigo' => 'P-001']);
+    Producto::factory()->for($laptops)->create(['nombre' => 'Mouse Logitech', 'codigo' => 'P-LENOVO']);
+    Producto::factory()->for($laptops)->inactivo()->create(['nombre' => 'Laptop Lenovo vieja']);
+    Producto::factory()->create(['nombre' => 'Lenovo Tab']);
+
+    $porNombre = $this->getJson("/api/productos?search=lenovo&categoria_id={$laptops->id}&activo=1");
+    $porCodigo = $this->getJson('/api/productos?search=P-001');
+
+    $porNombre->assertOk()
+        ->assertJsonPath('meta.total', 2)
+        ->assertJsonPath('data.0.id', $buscado->id);
+    $porCodigo->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $buscado->id);
+});
+
 it('shows a product with its category', function () {
     $producto = Producto::factory()->create();
 

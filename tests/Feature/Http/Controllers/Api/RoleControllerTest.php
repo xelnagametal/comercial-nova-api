@@ -32,7 +32,7 @@ it('lists roles with their permissions and users count, ordered by name and pagi
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.name', 'administrador')
         ->assertJsonPath('data.0.users_count', 1)
-        ->assertJsonCount(21, 'data.0.permisos')
+        ->assertJsonCount(27, 'data.0.permisos')
         ->assertJsonPath('meta.total', 2);
 });
 
@@ -46,6 +46,7 @@ it('shows a role with its permissions and users count', function () {
         ->assertJsonPath('data.users_count', 0)
         ->assertJsonPath('data.permisos', [
             'categorias.ver', 'clientes.crear', 'clientes.editar', 'clientes.ver', 'productos.ver',
+            'ventas.crear', 'ventas.ver',
         ]);
 });
 
@@ -108,7 +109,7 @@ it('does not let the administrador role be edited or deleted', function (string 
     $response = $this->json($method, "/api/roles/{$administrador->id}", rolPayload(['name' => 'administrador']));
 
     $response->assertConflict()->assertJsonPath('message', $message);
-    expect($administrador->refresh()->permissions)->toHaveCount(21);
+    expect($administrador->refresh()->permissions)->toHaveCount(27);
 })->with([
     'edit' => ['PUT', 'No se puede editar el rol administrador.'],
     'delete' => ['DELETE', 'No se puede eliminar el rol administrador.'],

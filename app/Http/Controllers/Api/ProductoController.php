@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ProductoRequest;
 use App\Http\Resources\ProductoResource;
 use App\Models\Producto;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -17,11 +18,24 @@ class ProductoController extends Controller
 {
     /**
      * Lista los productos con su categoría, ordenados por nombre y paginados con ?per_page (máx. 100).
+     *
+     * Filtros opcionales: ?search= (nombre o código), ?categoria_id= y ?activo=.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $filtros = $request->validate([
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'categoria_id' => ['sometimes', 'integer'],
+            'activo' => ['sometimes', 'boolean'],
+        ]);
+
         $productos = Producto::query()
             ->with('categoria')
+            ->when($filtros['search'] ?? null, fn (Builder $query, string $search) => $query->where(
+                fn (Builder $query) => $query->whereLike('nombre', "%{$search}%")->orWhereLike('codigo', "%{$search}%"),
+            ))
+            ->when($filtros['categoria_id'] ?? null, fn (Builder $query, int|string $categoriaId) => $query->where('categoria_id', $categoriaId))
+            ->when(array_key_exists('activo', $filtros), fn (Builder $query) => $query->where('activo', $request->boolean('activo')))
             ->orderBy('nombre')
             ->paginate($this->perPage($request));
 

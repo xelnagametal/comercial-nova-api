@@ -212,14 +212,6 @@ vendor/bin/pint --dirty
 
 ## Prueba de concurrencia
 
-La prueba simula a varios vendedores comprando a la vez la última unidad de un producto. Hay dos formas de ejecutarla.
-
-### Desde el navegador
-
-`/concurrencia/` (por ejemplo `https://comercial-nova-api.wasmer.app/concurrencia/`) es una página estática servida por la propia API, como Swagger. No necesita instalar nada: se ingresan las credenciales del administrador y se pulsa **Ejecutar la prueba**. La página deja en 1 el stock de un producto, inicia sesión como un vendedor y lanza las ventas a la vez con `fetch`. Sobre HTTP/2 salen todas por la misma conexión. Muestra cuántas respuestas hubo de cada código, el stock antes y después, la factura emitida y una línea de tiempo con la salida y la llegada de cada venta. La lógica está en `public/concurrencia/prueba.js` y es la misma del script.
-
-### Desde una terminal
-
 `tests/Concurrencia/demo-concurrencia.sh` simula a varios vendedores comprando a la vez la última unidad de un producto. Deja en 1 el stock del primer producto activo y lanza N ventas simultáneas de esa unidad: solo una debe responder `201`, el resto `409`, y el stock final debe quedar en 0.
 
 ```bash

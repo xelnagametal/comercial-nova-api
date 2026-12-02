@@ -27,6 +27,7 @@ class ProductoResource extends JsonResource
             'stock' => $this->stock,
             'version' => $this->version,
             'activo' => $this->activo,
+            'imagen' => $this->imagen,
             'categoria' => new CategoriaResource($this->whenLoaded('categoria')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

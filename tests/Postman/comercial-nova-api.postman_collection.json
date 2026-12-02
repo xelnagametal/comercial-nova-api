@@ -1072,7 +1072,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoria_id\": \"{{producto_categoria_id}}\",\n  \"codigo\": \"PRD-{{$timestamp}}\",\n  \"nombre\": \"Agua 500 ml\",\n  \"precio\": 0.75,\n  \"porcentaje_iva\": 15,\n  \"activo\": true\n}"
+              "raw": "{\n  \"categoria_id\": \"{{producto_categoria_id}}\",\n  \"codigo\": \"PRD-{{$timestamp}}\",\n  \"nombre\": \"Agua 500 ml\",\n  \"precio\": 0.75,\n  \"porcentaje_iva\": 15,\n  \"activo\": true,\n  \"imagen\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"\n}"
             }
           }
         },

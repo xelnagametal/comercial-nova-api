@@ -22,6 +22,11 @@ function productoPayload(Categoria $categoria, array $overrides = []): array
     ];
 }
 
+/**
+ * PNG de 1x1 píxel como data URI en base 64.
+ */
+const IMAGEN_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 beforeEach(function () {
     actingAsRol(Rol::Administrador);
 });
@@ -61,6 +66,23 @@ it('creates a product with no stock and version 1, ignoring a sent stock', funct
         ->assertJsonPath('data.stock', 0)
         ->assertJsonPath('data.version', 1);
     $this->assertDatabaseHas('productos', ['codigo' => 'PRD-00001', 'stock' => 0]);
+});
+
+it('creates a product with a base64 image', function () {
+    $categoria = Categoria::factory()->create();
+
+    $response = $this->postJson('/api/productos', productoPayload($categoria, ['imagen' => IMAGEN_PNG]));
+
+    $response->assertCreated()->assertJsonPath('data.imagen', IMAGEN_PNG);
+    $this->assertDatabaseHas('productos', ['codigo' => 'PRD-00001', 'imagen' => IMAGEN_PNG]);
+});
+
+it('creates a product without image', function () {
+    $categoria = Categoria::factory()->create();
+
+    $response = $this->postJson('/api/productos', productoPayload($categoria));
+
+    $response->assertCreated()->assertJsonPath('data.imagen', null);
 });
 
 it('requires the product fields', function () {
@@ -108,6 +130,36 @@ it('rejects invalid product values', function (Closure $overrides, string $field
         'porcentaje_iva',
         'The selected porcentaje iva is invalid.',
     ],
+    'image that is not a data URI' => [
+        fn () => ['imagen' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='],
+        'imagen',
+        'El campo imagen debe ser una imagen en base 64 con formato data:image/<tipo>;base64,<datos>.',
+    ],
+    'image of an unsupported type' => [
+        fn () => ['imagen' => 'data:image/bmp;base64,Qk0='],
+        'imagen',
+        'El campo imagen debe ser una imagen JPEG, PNG, WEBP o GIF.',
+    ],
+    'image with invalid base64' => [
+        fn () => ['imagen' => 'data:image/png;base64,¡no es base64!'],
+        'imagen',
+        'El campo imagen no contiene base 64 válido.',
+    ],
+    'image content that is not an image' => [
+        fn () => ['imagen' => 'data:image/png;base64,'.base64_encode('texto plano')],
+        'imagen',
+        'El campo imagen no contiene una imagen válida del tipo declarado.',
+    ],
+    'image whose content does not match the declared type' => [
+        fn () => ['imagen' => str_replace('image/png', 'image/jpeg', IMAGEN_PNG)],
+        'imagen',
+        'El campo imagen no contiene una imagen válida del tipo declarado.',
+    ],
+    'image larger than 2 MB' => [
+        fn () => ['imagen' => 'data:image/png;base64,'.base64_encode(str_repeat('a', 2048 * 1024 + 1))],
+        'imagen',
+        'El campo imagen no debe superar los 2048 KB.',
+    ],
 ]);
 
 it('updates a product and increments its version', function () {
@@ -127,6 +179,30 @@ it('updates a product and increments its version', function () {
         ->nombre->toBe('Agua con gas 500 ml')
         ->version->toBe(4)
         ->stock->toBe(20);
+});
+
+it('keeps the image when updating a product without sending it', function () {
+    $producto = Producto::factory()->create(['imagen' => IMAGEN_PNG]);
+
+    $response = $this->putJson("/api/productos/{$producto->id}", productoPayload($producto->categoria, [
+        'codigo' => $producto->codigo,
+        'version' => 1,
+    ]));
+
+    $response->assertOk()->assertJsonPath('data.imagen', IMAGEN_PNG);
+});
+
+it('removes the image when updating a product with a null image', function () {
+    $producto = Producto::factory()->create(['imagen' => IMAGEN_PNG]);
+
+    $response = $this->putJson("/api/productos/{$producto->id}", productoPayload($producto->categoria, [
+        'codigo' => $producto->codigo,
+        'imagen' => null,
+        'version' => 1,
+    ]));
+
+    $response->assertOk()->assertJsonPath('data.imagen', null);
+    expect($producto->refresh()->imagen)->toBeNull();
 });
 
 it('requires the version when updating a product', function () {

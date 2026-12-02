@@ -121,7 +121,7 @@ Sin token, o con un token vencido o revocado, la respuesta es `401`. Con token p
 - **Usuarios:** se envía `roles` con la lista completa de roles (al menos uno, por ejemplo `["vendedor"]`); al editar reemplaza los actuales, así que para revocar un rol basta con no enviarlo. Al editar, la contraseña es opcional. Desactivar (`activo: false`) o eliminar un usuario revoca sus tokens. Un usuario no puede eliminarse a sí mismo ni quitarse el rol `administrador` (`409`).
 - **Roles:** se envía `name` y `permisos` con la lista completa de permisos del rol (puede ir vacía); al editar reemplaza los actuales y afecta a todos los usuarios con ese rol. El rol `administrador` no se puede editar ni eliminar, y no se puede eliminar un rol con usuarios (`409`).
 - **Categorías:** no se puede eliminar una categoría con productos (`409`).
-- **Productos:** no aceptan `stock`. Al editar hay que enviar la `version` leída; si otro usuario lo modificó antes, responde `409` (bloqueo optimista).
+- **Productos:** no aceptan `stock`. Al editar hay que enviar la `version` leída; si otro usuario lo modificó antes, responde `409` (bloqueo optimista). La `imagen` es opcional y se guarda en base 64 como data URI (JPEG, PNG, WEBP o GIF, máx. 2 MB); al editar, si no se envía se conserva y con `null` se elimina.
 
 ### Roles y permisos
 

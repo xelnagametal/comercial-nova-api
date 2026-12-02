@@ -625,6 +625,11 @@ components:
             stock: { type: integer, example: 0 }
             version: { type: integer, example: 1 }
             activo: { type: boolean, example: true }
+            imagen:
+              type: string
+              nullable: true
+              description: Imagen como data URI en base 64, o null si no tiene.
+              example: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
             categoria: { $ref: '#/components/schemas/Categoria' }
         - $ref: '#/components/schemas/Timestamps'
     ProductoInput:
@@ -637,6 +642,14 @@ components:
         precio: { type: number, minimum: 0, maximum: 9999999999.99, description: Hasta 2 decimales, example: 0.75 }
         porcentaje_iva: { type: number, enum: [0, 15], example: 15 }
         activo: { type: boolean, example: true }
+        imagen:
+          type: string
+          nullable: true
+          description: >-
+            Opcional. Data URI en base 64 (`data:image/<tipo>;base64,<datos>`) de tipo JPEG, PNG, WEBP o GIF,
+            máx. 2048 KB decodificada; el contenido debe coincidir con el tipo declarado. Al actualizar,
+            si no se envía se conserva la imagen guardada y si se envía `null` se elimina.
+          example: data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
 
     Paginated:
       type: object

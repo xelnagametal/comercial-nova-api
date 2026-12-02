@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\ClienteController;
 use App\Http\Controllers\Api\MovimientoInventarioController;
 use App\Http\Controllers\Api\PermisoController;
 use App\Http\Controllers\Api\ProductoController;
+use App\Http\Controllers\Api\PruebaConcurrenciaController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VentaController;
@@ -65,4 +66,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Kardex: entradas y ajustes manuales; las ventas y anulaciones se registran solas.
     Route::get('/movimientos-inventario', [MovimientoInventarioController::class, 'index'])->middleware('can:inventario.ver');
     Route::post('/movimientos-inventario', [MovimientoInventarioController::class, 'store'])->middleware('can:inventario.ajustar');
+
+    // Pruebas de concurrencia contra la propia API, para mostrarlas desde el frontend.
+    Route::middleware('can:pruebas.ejecutar')->prefix('pruebas')->group(function () {
+        Route::post('/venta-simultanea', [PruebaConcurrenciaController::class, 'ventaSimultanea']);
+        Route::post('/edicion-simultanea', [PruebaConcurrenciaController::class, 'edicionSimultanea']);
+    });
 });

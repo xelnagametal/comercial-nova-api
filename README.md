@@ -210,16 +210,50 @@ Los tests usan SQLite en memoria (ver `phpunit.xml`). SQLite no tiene bloqueo po
 vendor/bin/pint --dirty
 ```
 
-## Prueba de concurrencia
+## Pruebas de concurrencia
 
-`tests/Concurrencia/demo-concurrencia.sh` simula a varios vendedores comprando a la vez la última unidad de un producto. Deja en 1 el stock del primer producto activo y lanza N ventas simultáneas de esa unidad: solo una debe responder `201`, el resto `409`, y el stock final debe quedar en 0.
+Hay dos pruebas de los problemas críticos del caso: varios vendedores comprando a la vez la última unidad de un producto, y varios usuarios guardando a la vez el mismo producto. Se ejecutan en el servidor con un endpoint, así que el frontend (o Swagger) solo tiene que llamarlo y mostrar el resultado.
 
-```bash
-bash tests/Concurrencia/demo-concurrencia.sh http://127.0.0.1:8000 20
-bash tests/Concurrencia/demo-concurrencia.sh https://comercial-nova-api.wasmer.app 20
+| Método | Ruta | Permiso | Qué hace |
+| --- | --- | --- | --- |
+| POST | `/api/pruebas/venta-simultanea` | `pruebas.ejecutar` | Deja el producto con 1 unidad y lanza N ventas simultáneas de esa unidad (20 por defecto), repartidas entre los vendedores activos |
+| POST | `/api/pruebas/edicion-simultanea` | `pruebas.ejecutar` | Lanza N ediciones simultáneas del producto con la misma `version` (10 por defecto) |
+
+Cuerpo opcional: `producto_id` (un producto activo; por defecto, el primero activo) y `peticiones` (de 2 a 50). Las dos responden `200` con un resumen en `data`:
+
+```json
+{
+  "data": {
+    "producto": { "id": 1, "codigo": "PRD-77791", "nombre": "Mouse inalámbrico" },
+    "peticiones": 20,
+    "stock_inicial": 1,
+    "stock_final": 0,
+    "aceptadas": 1,
+    "rechazadas": 19,
+    "errores": 0,
+    "correcta": true,
+    "facturas": ["001-001-000000031"],
+    "resultados": [
+      { "numero": 1, "usuario": { "id": 2, "name": "Ana" }, "status": 409, "duracion_ms": 495, "mensaje": "Stock insuficiente...", "factura": null }
+    ]
+  }
+}
 ```
 
-Se ejecuta desde la máquina local (necesita `bash`, `curl`, `xargs` y `php`) contra la URL indicada y requiere los datos de prueba sembrados. En local hay que usar MySQL y levantar el servidor con `PHP_CLI_SERVER_WORKERS=20 php artisan serve --no-reload`; con SQLite o un solo proceso la prueba no demuestra el bloqueo. Cada ejecución hace dos logins, que cuentan para el límite de 6 por minuto.
+La edición devuelve `version_inicial` y `version_final` en lugar del stock y no incluye `facturas`. `correcta` es `true` cuando se acepta exactamente una petición, el resto recibe `409` y el stock queda en 0 (o la versión sube en uno).
+
+Cómo funcionan:
+
+- El servidor envía peticiones HTTP reales y simultáneas (`Http::pool`) a su propia API, en la misma URL por la que llegó la petición. Pasan por los mismos middleware, validaciones y bloqueos que las de un usuario.
+- Cada vendedor recibe un token temporal de Sanctum que se revoca al terminar, así que la prueba no usa el login ni su límite de intentos.
+- **Modifican datos reales.** La venta deja una factura emitida y el stock del producto en 0. La edición reenvía los datos actuales del producto y solo sube su `version`.
+- El servidor debe atender varias peticiones a la vez. En local: MySQL (SQLite no bloquea filas) y `PHP_CLI_SERVER_WORKERS=20 php artisan serve --no-reload`. Con un solo proceso, las peticiones de la prueba esperan a que termine la propia prueba y fallan por tiempo de espera (30 s).
+
+La misma prueba de ventas también se puede lanzar desde una terminal con el proyecto clonado (necesita `bash`, `curl`, `xargs` y `php`; hace dos logins):
+
+```bash
+bash tests/Concurrencia/demo-concurrencia.sh https://comercial-nova-api.wasmer.app 20
+```
 
 ## Despliegue
 
@@ -241,7 +275,7 @@ app/Http/Controllers/Api/   Controladores de la API
 app/Http/Requests/          Validación de los maestros, ventas y movimientos
 app/Http/Resources/         Formato JSON de las respuestas
 app/Models/                 Modelos Eloquent
-app/Services/               Reglas de negocio de ventas e inventario
+app/Services/               Reglas de negocio de ventas e inventario, y pruebas de concurrencia
 routes/api.php              Rutas de la API
 routes/console.php          Tareas programadas
 database/migrations/        Migraciones

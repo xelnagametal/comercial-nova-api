@@ -8,7 +8,7 @@ it('lists every permission grouped by resource', function () {
     $response = $this->getJson('/api/permisos');
 
     $response->assertOk()
-        ->assertJsonCount(8, 'data')
+        ->assertJsonCount(9, 'data')
         ->assertJsonPath('data.0.recurso', 'categorias')
         ->assertJsonPath('data.0.permisos.0.name', 'categorias.crear')
         ->assertJsonPath('data.0.permisos.0.accion', 'crear')

@@ -41,4 +41,6 @@ enum Permiso: string
 
     case InventarioVer = 'inventario.ver';
     case InventarioAjustar = 'inventario.ajustar';
+
+    case PruebasEjecutar = 'pruebas.ejecutar';
 }

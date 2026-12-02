@@ -10,13 +10,14 @@ info:
     (Swagger añade el prefijo `Bearer`). Usuario de prueba del seeder: `admin@example.com` / `password`.
 
     **Permisos:** cada acción exige el permiso `{recurso}.{accion}`
-    (`ver`, `crear`, `editar`, `eliminar`; en ventas también `ver_todas` y `anular`, y en inventario
-    `ajustar`). Sin él la API responde 403. Los usuarios reciben permisos solo a través de sus roles;
+    (`ver`, `crear`, `editar`, `eliminar`; en ventas también `ver_todas` y `anular`, en inventario
+    `ajustar` y en pruebas `ejecutar`). Sin él la API responde 403. Los usuarios reciben permisos solo a través de sus roles;
     los permisos de cada rol se gestionan en `/roles`.
 
     **Concurrencia:** registrar una venta bloquea las filas de los productos dentro de una transacción.
     Si no alcanza el stock responde 409 con los productos faltantes y no guarda nada. Editar un
-    producto usa bloqueo optimista con `version` (409 si otro usuario lo modificó antes).
+    producto usa bloqueo optimista con `version` (409 si otro usuario lo modificó antes). Las dos
+    situaciones se pueden ejecutar de verdad con los endpoints de **Pruebas**.
 servers:
   - url: /api
     description: Mismo host que sirve esta documentación
@@ -31,6 +32,12 @@ tags:
   - name: Productos
   - name: Ventas
   - name: Inventario
+  - name: Pruebas
+    description: |
+      Pruebas de concurrencia de los dos problemas críticos, ejecutadas en el servidor para mostrarlas
+      en el frontend. El servidor envía N peticiones HTTP reales y simultáneas a su propia API, con
+      tokens temporales que revoca al terminar. **Modifican datos reales.** El servidor debe atender
+      varias peticiones a la vez (en local: `PHP_CLI_SERVER_WORKERS=20 php artisan serve --no-reload`).
 
 security:
   - bearerAuth: []
@@ -642,6 +649,63 @@ paths:
         '409': { $ref: '#/components/responses/StockInsuficiente' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /pruebas/venta-simultanea:
+    post:
+      tags: [Pruebas]
+      summary: Prueba de los veinte vendedores (venta sin stock)
+      description: |
+        Permiso: `pruebas.ejecutar`. Deja el producto con **una unidad** (ajuste de inventario) y envía
+        a la vez `peticiones` ventas de esa unidad (`POST /ventas`), repartidas entre los vendedores
+        activos. Resultado correcto: 1 venta aceptada (201), el resto rechazadas (409) y stock final 0.
+
+        Deja una factura emitida y el stock del producto en 0.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PruebaConcurrenciaInput' }
+            example: { peticiones: 20 }
+      responses:
+        '200':
+          description: Prueba ejecutada (revisar `correcta`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PruebaVentaSimultanea' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /pruebas/edicion-simultanea:
+    post:
+      tags: [Pruebas]
+      summary: Prueba de edición simultánea (bloqueo optimista)
+      description: |
+        Permiso: `pruebas.ejecutar`. Envía a la vez `peticiones` ediciones del producto
+        (`PUT /productos/{producto}`), todas con la `version` leída al empezar, como varios usuarios
+        que abrieron el producto al mismo tiempo. Resultado correcto: 1 edición aceptada (200), el
+        resto rechazadas (409) y la versión sube exactamente en uno.
+
+        Cada edición reenvía los datos actuales del producto: solo cambia su `version`.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PruebaConcurrenciaInput' }
+            example: { peticiones: 10 }
+      responses:
+        '200':
+          description: Prueba ejecutada (revisar `correcta`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PruebaEdicionSimultanea' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -914,6 +978,61 @@ components:
           example: 10
         motivo: { type: string, maxLength: 255, nullable: true, description: Obligatorio en los ajustes, example: Compra a proveedor }
 
+    PruebaConcurrenciaInput:
+      type: object
+      properties:
+        producto_id: { type: integer, description: 'Producto activo; por defecto, el primero activo', example: 1 }
+        peticiones: { type: integer, minimum: 2, maximum: 50, description: 'Peticiones simultáneas (20 en ventas, 10 en ediciones por defecto)' }
+    PruebaResultado:
+      type: object
+      properties:
+        numero: { type: integer, example: 1 }
+        usuario:
+          type: object
+          properties:
+            id: { type: integer }
+            name: { type: string }
+        status: { type: integer, description: 'Código HTTP recibido; 0 si no hubo conexión', example: 409 }
+        duracion_ms: { type: integer, nullable: true, example: 512 }
+        mensaje: { type: string, nullable: true }
+    PruebaProducto:
+      type: object
+      properties:
+        id: { type: integer }
+        codigo: { type: string }
+        nombre: { type: string }
+    PruebaVentaSimultanea:
+      type: object
+      properties:
+        producto: { $ref: '#/components/schemas/PruebaProducto' }
+        peticiones: { type: integer, example: 20 }
+        stock_inicial: { type: integer, example: 1 }
+        stock_final: { type: integer, example: 0 }
+        aceptadas: { type: integer, example: 1 }
+        rechazadas: { type: integer, example: 19 }
+        errores: { type: integer, description: 'Respuestas que no son 201 ni 409', example: 0 }
+        correcta: { type: boolean, description: '1 aceptada, el resto 409 y stock final 0', example: true }
+        facturas: { type: array, items: { type: string }, example: ['001-001-000000031'] }
+        resultados:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/PruebaResultado'
+              - type: object
+                properties:
+                  factura: { type: string, nullable: true, description: 'Número de factura si la venta se aceptó' }
+    PruebaEdicionSimultanea:
+      type: object
+      properties:
+        producto: { $ref: '#/components/schemas/PruebaProducto' }
+        peticiones: { type: integer, example: 10 }
+        version_inicial: { type: integer, example: 1 }
+        version_final: { type: integer, example: 2 }
+        aceptadas: { type: integer, example: 1 }
+        rechazadas: { type: integer, example: 9 }
+        errores: { type: integer, description: 'Respuestas que no son 200 ni 409', example: 0 }
+        correcta: { type: boolean, description: '1 aceptada, el resto 409 y la versión sube en uno', example: true }
+        resultados: { type: array, items: { $ref: '#/components/schemas/PruebaResultado' } }
     Paginated:
       type: object
       properties:

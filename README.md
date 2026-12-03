@@ -42,7 +42,20 @@ Si solo necesitas el servidor HTTP, usa `php artisan serve`.
 php artisan migrate:fresh --seed
 ```
 
-Crea los roles y permisos, un administrador (`admin@example.com` / `password`), 20 vendedores (contraseña `password`), categorías, clientes, productos con su inventario inicial y 30 facturas emitidas por los vendedores.
+Borra la base y la vuelve a llenar con los datos de una tienda de tecnología. En producción solo debe ejecutarse para reiniciar la demo.
+
+| Datos | Detalle |
+| --- | --- |
+| Usuarios | Un administrador (`admin@example.com` / `password`) y 20 vendedores (contraseña `password`), con sus roles y permisos |
+| Categorías | Laptops, Celulares, Tablets, Audio, Monitores, Impresoras y Accesorios |
+| Productos | 35 productos con código por categoría (`LAP-001`, `CEL-001`, `ACC-001`...), precio sin IVA e IVA 15 %. Algunos quedan con poco stock y dos agotados (`LAP-006`, `IMP-003`) para mostrar las alertas. Cada uno con stock tiene un movimiento "Inventario inicial" de hace 4 meses |
+| Fotos | `database/seeders/fotos/{codigo}.webp` (800 px, fondo blanco), guardadas en `imagen` como data URI, igual que las que sube el frontend. Si falta la foto de un código, el producto queda sin imagen |
+| Clientes | `CONSUMIDOR FINAL` (RUC `9999999999999`) para las ventas sin datos del comprador, más 24 clientes con cédula, RUC o pasaporte (2 inactivos) |
+| Facturas | 30 facturas de los últimos 3 meses, numeradas en orden de fecha (la `001-001-000000001` es la más antigua), con su stock descontado y sus movimientos `venta`, así que el kardex cuadra por fecha |
+
+Las fotos son las oficiales de cada fabricante, usadas solo para la demo de este proyecto de clase; la de `AUD-002` es una ilustración genérica porque la oficial no se pudo descargar.
+
+La zona horaria de la aplicación es `America/Guayaquil`: las fechas se guardan y los filtros `desde`/`hasta` se interpretan en hora de Ecuador. En las respuestas JSON las fechas salen en ISO 8601 UTC.
 
 ## Endpoints
 

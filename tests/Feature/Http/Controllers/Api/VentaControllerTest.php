@@ -7,6 +7,7 @@ use App\Models\Factura;
 use App\Models\MovimientoInventario;
 use App\Models\Producto;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -195,6 +196,20 @@ it('lists every invoice to an administrador and filters them', function () {
         ->assertOk()
         ->assertJsonPath('meta.total', 1)
         ->assertJsonPath('data.0.id', $anulada->id);
+});
+
+it('filters invoices by the Ecuador date of a sale made at night', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-02 21:00', 'America/Guayaquil'));
+    $producto = Producto::factory()->create(['stock' => 5]);
+
+    $venta = $this->postJson('/api/ventas', ventaPayload(Cliente::factory()->create(), [
+        ['producto_id' => $producto->id, 'cantidad' => 1],
+    ]))->assertCreated();
+
+    $this->getJson('/api/ventas?desde=2026-12-02&hasta=2026-12-02')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $venta->json('data.id'));
 });
 
 it('shows an invoice with its lines to its vendedor', function () {

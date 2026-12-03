@@ -521,8 +521,8 @@ paths:
         - { name: estado, in: query, schema: { type: string, enum: [emitida, anulada] } }
         - { name: cliente_id, in: query, schema: { type: integer } }
         - { name: user_id, in: query, description: Vendedor que emitió la factura., schema: { type: integer } }
-        - { name: desde, in: query, description: Fecha de emisión desde (inclusive)., schema: { type: string, format: date } }
-        - { name: hasta, in: query, description: Fecha de emisión hasta (inclusive)., schema: { type: string, format: date } }
+        - { name: desde, in: query, description: Fecha de emisión desde (inclusive), en hora de Ecuador (America/Guayaquil)., schema: { type: string, format: date } }
+        - { name: hasta, in: query, description: Fecha de emisión hasta (inclusive), en hora de Ecuador (America/Guayaquil)., schema: { type: string, format: date } }
       responses:
         '200':
           description: Página de facturas (sin líneas)
@@ -608,8 +608,8 @@ paths:
         - $ref: '#/components/parameters/PerPage'
         - { name: producto_id, in: query, schema: { type: integer } }
         - { name: tipo, in: query, schema: { type: string, enum: [entrada, ajuste, venta, anulacion] } }
-        - { name: desde, in: query, schema: { type: string, format: date } }
-        - { name: hasta, in: query, schema: { type: string, format: date } }
+        - { name: desde, in: query, description: Fecha del movimiento desde (inclusive), en hora de Ecuador (America/Guayaquil)., schema: { type: string, format: date } }
+        - { name: hasta, in: query, description: Fecha del movimiento hasta (inclusive), en hora de Ecuador (America/Guayaquil)., schema: { type: string, format: date } }
       responses:
         '200':
           description: Página de movimientos

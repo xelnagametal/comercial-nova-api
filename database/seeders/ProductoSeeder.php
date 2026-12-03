@@ -70,6 +70,17 @@ class ProductoSeeder extends Seeder
     ];
 
     /**
+     * Foto del producto como data URI (igual que la envía el frontend), leída de
+     * database/seeders/fotos/{codigo}.webp. Si no existe, el producto queda sin foto.
+     */
+    private function foto(string $codigo): ?string
+    {
+        $ruta = __DIR__."/fotos/{$codigo}.webp";
+
+        return is_file($ruta) ? 'data:image/webp;base64,'.base64_encode((string) file_get_contents($ruta)) : null;
+    }
+
+    /**
      * Crea los productos y registra su inventario inicial como movimiento de entrada.
      */
     public function run(): void
@@ -86,6 +97,7 @@ class ProductoSeeder extends Seeder
                     'precio' => $precio,
                     'porcentaje_iva' => 15,
                     'stock' => $stock,
+                    'imagen' => $this->foto($codigo),
                 ]);
 
                 if ($stock > 0) {

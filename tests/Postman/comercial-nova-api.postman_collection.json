@@ -627,7 +627,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Bebidas {{$timestamp}}\"\n}"
+              "raw": "{\n  \"nombre\": \"Laptops {{$timestamp}}\"\n}"
             }
           }
         },
@@ -703,7 +703,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Bebidas frías {{$timestamp}}\"\n}"
+              "raw": "{\n  \"nombre\": \"Laptops gamer {{$timestamp}}\"\n}"
             }
           }
         },
@@ -1097,7 +1097,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoria_id\": \"{{producto_categoria_id}}\",\n  \"codigo\": \"PRD-{{$timestamp}}\",\n  \"nombre\": \"Agua 500 ml\",\n  \"precio\": 0.75,\n  \"porcentaje_iva\": 15,\n  \"activo\": true,\n  \"imagen\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"\n}"
+              "raw": "{\n  \"categoria_id\": \"{{producto_categoria_id}}\",\n  \"codigo\": \"PRD-{{$timestamp}}\",\n  \"nombre\": \"Cable HDMI 2 m\",\n  \"precio\": 7.50,\n  \"porcentaje_iva\": 15,\n  \"activo\": true,\n  \"imagen\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"\n}"
             }
           }
         },
@@ -1175,7 +1175,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoria_id\": \"{{producto_categoria_id}}\",\n  \"codigo\": \"PRD-{{$timestamp}}\",\n  \"nombre\": \"Agua 600 ml\",\n  \"precio\": 0.8,\n  \"porcentaje_iva\": 15,\n  \"activo\": true,\n  \"version\": \"{{producto_version}}\"\n}"
+              "raw": "{\n  \"categoria_id\": \"{{producto_categoria_id}}\",\n  \"codigo\": \"PRD-{{$timestamp}}\",\n  \"nombre\": \"Cable HDMI 3 m\",\n  \"precio\": 9.00,\n  \"porcentaje_iva\": 15,\n  \"activo\": true,\n  \"version\": \"{{producto_version}}\"\n}"
             }
           }
         },
@@ -1543,6 +1543,81 @@
                 {
                   "key": "page",
                   "value": "1"
+                },
+                {
+                  "key": "desde",
+                  "value": "2026-12-01",
+                  "description": "Fecha de emisión desde (inclusive), en hora de Ecuador (America/Guayaquil).",
+                  "disabled": true
+                },
+                {
+                  "key": "hasta",
+                  "value": "2026-12-31",
+                  "description": "Fecha de emisión hasta (inclusive), en hora de Ecuador (America/Guayaquil).",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ventas de hoy (hora de Ecuador)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ecuador está en UTC-5 todo el año (sin horario de verano).",
+                  "const hoy = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('hoy_ecuador', hoy);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('La venta de hoy aparece aunque sea de noche en Ecuador', () => {",
+                  "    const ids = pm.response.json().data.map((factura) => factura.id);",
+                  "    pm.expect(ids).to.include(Number(pm.collectionVariables.get('factura_id')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "description": "Filtra por la fecha de hoy en Ecuador: desde/hasta se interpretan en hora de America/Guayaquil, así que una venta hecha después de las 19:00 cuenta en el mismo día.",
+            "url": {
+              "raw": "{{base_url}}/api/ventas?cliente_id={{venta_cliente_id}}&desde={{hoy_ecuador}}&hasta={{hoy_ecuador}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "ventas"
+              ],
+              "query": [
+                {
+                  "key": "cliente_id",
+                  "value": "{{venta_cliente_id}}"
+                },
+                {
+                  "key": "desde",
+                  "value": "{{hoy_ecuador}}"
+                },
+                {
+                  "key": "hasta",
+                  "value": "{{hoy_ecuador}}"
                 }
               ]
             }
@@ -1704,6 +1779,18 @@
                 {
                   "key": "producto_id",
                   "value": "{{venta_producto_id}}"
+                },
+                {
+                  "key": "desde",
+                  "value": "2026-12-01",
+                  "description": "Fecha del movimiento desde (inclusive), en hora de Ecuador (America/Guayaquil).",
+                  "disabled": true
+                },
+                {
+                  "key": "hasta",
+                  "value": "2026-12-31",
+                  "description": "Fecha del movimiento hasta (inclusive), en hora de Ecuador (America/Guayaquil).",
+                  "disabled": true
                 }
               ]
             }
@@ -1965,6 +2052,10 @@
     },
     {
       "key": "factura_id",
+      "value": ""
+    },
+    {
+      "key": "hoy_ecuador",
       "value": ""
     }
   ]

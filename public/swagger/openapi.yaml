@@ -7,7 +7,7 @@ info:
     ventas con emisión y anulación de facturas, y kardex de inventario.
 
     **Autenticación:** obtén un token con `POST /login` y pulsa **Authorize** pegando solo el token
-    (Swagger añade el prefijo `Bearer`). Usuario de prueba del seeder: `admin@example.com` / `password`.
+    (Swagger añade el prefijo `Bearer`). Usuario de prueba del seeder: `admin@nova.com` / `admin123`.
 
     **Permisos:** cada acción exige el permiso `{recurso}.{accion}`
     (`ver`, `crear`, `editar`, `eliminar`; en ventas también `ver_todas` y `anular`, en inventario
@@ -63,8 +63,8 @@ paths:
               type: object
               required: [email, password, device_name]
               properties:
-                email: { type: string, format: email, example: admin@example.com }
-                password: { type: string, format: password, example: password }
+                email: { type: string, format: email, example: admin@nova.com }
+                password: { type: string, format: password, example: admin123 }
                 device_name: { type: string, maxLength: 255, example: swagger }
       responses:
         '200':
@@ -748,7 +748,7 @@ components:
           properties:
             id: { type: integer, example: 1 }
             name: { type: string, example: Administrador }
-            email: { type: string, format: email, example: admin@example.com }
+            email: { type: string, format: email, example: admin@nova.com }
             activo: { type: boolean, example: true }
             roles: { type: array, items: { type: string }, example: [administrador] }
             permisos: { type: array, items: { type: string }, example: [categorias.ver, clientes.ver] }

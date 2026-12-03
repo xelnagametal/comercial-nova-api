@@ -9,7 +9,7 @@
 # Se ejecuta desde la máquina de quien hace la prueba (bash, curl, xargs y php) contra la URL
 # indicada; no necesita estar en el servidor.
 #
-# Requiere la base sembrada (php artisan migrate:fresh --seed): admin@example.com y vendedores
+# Requiere la base sembrada (php artisan migrate:fresh --seed): admin@nova.com y vendedores
 # con la contraseña "password". Para que la prueba sea real use MySQL (SQLite serializa
 # las escrituras) y un servidor con varios procesos. En local:
 #   PHP_CLI_SERVER_WORKERS=20 php artisan serve --no-reload
@@ -30,10 +30,10 @@ json() { php -r 'echo json_decode(stream_get_contents(STDIN), true)'"$1"';'; }
 
 login() {
   curl -s -X POST "$BASE/api/login" "${JSON[@]}" \
-    -d "{\"email\":\"$1\",\"password\":\"password\",\"device_name\":\"demo-concurrencia\"}" | json '["token"]'
+    -d "{\"email\":\"$1\",\"password\":\"${2:-password}\",\"device_name\":\"demo-concurrencia\"}" | json '["token"]'
 }
 
-ADMIN_TOKEN=$(login admin@example.com)
+ADMIN_TOKEN=$(login admin@nova.com admin123)
 ADMIN=(-H "Authorization: Bearer $ADMIN_TOKEN")
 
 PRODUCT=$(curl -s "${JSON[@]}" "${ADMIN[@]}" "$BASE/api/productos?activo=1&per_page=1")

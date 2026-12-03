@@ -46,7 +46,7 @@ Borra la base y la vuelve a llenar con los datos de una tienda de tecnología. E
 
 | Datos | Detalle |
 | --- | --- |
-| Usuarios | Un administrador (`admin@example.com` / `password`) y 20 vendedores (contraseña `password`), con sus roles y permisos |
+| Usuarios | Un administrador (`admin@nova.com` / `admin123`) y 20 vendedores (contraseña `password`), con sus roles y permisos |
 | Categorías | Laptops, Celulares, Tablets, Audio, Monitores, Impresoras y Accesorios |
 | Productos | 35 productos con código por categoría (`LAP-001`, `CEL-001`, `ACC-001`...), precio sin IVA e IVA 15 %. Algunos quedan con poco stock y dos agotados (`LAP-006`, `IMP-003`) para mostrar las alertas. Cada uno con stock tiene un movimiento "Inventario inicial" de hace 4 meses |
 | Fotos | `database/seeders/fotos/{codigo}.webp` (800 px, fondo blanco), guardadas en `imagen` como data URI, igual que las que sube el frontend. Si falta la foto de un código, el producto queda sin imagen |
@@ -79,8 +79,8 @@ curl -X POST http://localhost:8000/api/login \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
   -d '{
-    "email": "admin@example.com",
-    "password": "password",
+    "email": "admin@nova.com",
+    "password": "admin123",
     "device_name": "postman"
   }'
 ```
@@ -92,7 +92,7 @@ Respuesta `200`:
   "user": {
     "id": 1,
     "name": "Administrador",
-    "email": "admin@example.com",
+    "email": "admin@nova.com",
     "activo": true,
     "roles": ["administrador"],
     "permisos": ["categorias.crear", "categorias.editar", "..."],

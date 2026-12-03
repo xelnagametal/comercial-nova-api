@@ -5,9 +5,10 @@ namespace Database\Seeders;
 use App\Enums\Rol;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 /**
- * Crea el administrador (admin@example.com / password) y 20 vendedores.
+ * Crea el administrador (admin@nova.com / admin123) y 20 vendedores (contraseña password).
  */
 class UserSeeder extends Seeder
 {
@@ -19,7 +20,8 @@ class UserSeeder extends Seeder
         User::factory()
             ->create([
                 'name' => 'Administrador',
-                'email' => 'admin@example.com',
+                'email' => 'admin@nova.com',
+                'password' => Hash::make('admin123'),
             ])
             ->assignRole(Rol::Administrador->value);
 

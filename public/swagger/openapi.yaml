@@ -18,6 +18,12 @@ info:
     Si no alcanza el stock responde 409 con los productos faltantes y no guarda nada. Editar un
     producto usa bloqueo optimista con `version` (409 si otro usuario lo modificó antes). Las dos
     situaciones se pueden ejecutar de verdad con los endpoints de **Pruebas**.
+
+    **Fechas:** la zona horaria es `America/Guayaquil`. Los filtros `desde`/`hasta` se interpretan en
+    hora de Ecuador; en las respuestas las fechas salen en ISO 8601 UTC.
+
+    **Datos de prueba:** `php artisan migrate:fresh --seed` crea una tienda de tecnología con 7 categorías,
+    35 productos con foto (códigos `LAP-001`, `CEL-001`...), el cliente `CONSUMIDOR FINAL` y 30 facturas.
 servers:
   - url: /api
     description: Mismo host que sirve esta documentación
@@ -803,13 +809,13 @@ components:
         - type: object
           properties:
             id: { type: integer, example: 1 }
-            nombre: { type: string, example: Bebidas }
+            nombre: { type: string, example: Laptops }
         - $ref: '#/components/schemas/Timestamps'
     CategoriaInput:
       type: object
       required: [nombre]
       properties:
-        nombre: { type: string, maxLength: 255, description: Único, example: Bebidas }
+        nombre: { type: string, maxLength: 255, description: Único, example: Laptops }
 
     Cliente:
       allOf:
@@ -844,11 +850,11 @@ components:
         - type: object
           properties:
             id: { type: integer, example: 1 }
-            codigo: { type: string, example: PRD-001 }
-            nombre: { type: string, example: Agua 500 ml }
-            precio: { type: string, description: Decimal con 2 cifras, example: '0.75' }
+            codigo: { type: string, example: LAP-001 }
+            nombre: { type: string, example: Laptop Lenovo IdeaPad 3 15" Ryzen 5 8GB 512GB }
+            precio: { type: string, description: Decimal con 2 cifras, example: '549.00' }
             porcentaje_iva: { type: string, description: Decimal con 2 cifras, example: '15.00' }
-            stock: { type: integer, example: 0 }
+            stock: { type: integer, example: 12 }
             version: { type: integer, example: 1 }
             activo: { type: boolean, example: true }
             imagen:
@@ -863,9 +869,9 @@ components:
       required: [categoria_id, codigo, nombre, precio, porcentaje_iva]
       properties:
         categoria_id: { type: integer, description: Categoría existente y no eliminada, example: 1 }
-        codigo: { type: string, maxLength: 50, description: Único, example: PRD-001 }
-        nombre: { type: string, maxLength: 255, example: Agua 500 ml }
-        precio: { type: number, minimum: 0, maximum: 9999999999.99, description: Hasta 2 decimales, example: 0.75 }
+        codigo: { type: string, maxLength: 50, description: Único, example: LAP-001 }
+        nombre: { type: string, maxLength: 255, example: Laptop Lenovo IdeaPad 3 15" Ryzen 5 8GB 512GB }
+        precio: { type: number, minimum: 0, maximum: 9999999999.99, description: Hasta 2 decimales, example: 549.00 }
         porcentaje_iva: { type: number, enum: [0, 15], example: 15 }
         activo: { type: boolean, example: true }
         imagen:
@@ -908,7 +914,7 @@ components:
       properties:
         id: { type: integer, example: 1 }
         producto_id: { type: integer, example: 1 }
-        codigo_producto: { type: string, description: Copia del código al momento de vender, example: P-001 }
+        codigo_producto: { type: string, description: Copia del código al momento de vender, example: LAP-001 }
         descripcion: { type: string, description: Copia del nombre al momento de vender, example: Laptop Lenovo IdeaPad 3 }
         cantidad: { type: integer, example: 2 }
         precio_unitario: { type: string, example: '10.00' }
@@ -921,7 +927,7 @@ components:
       type: object
       required: [cliente_id, forma_pago, items]
       properties:
-        cliente_id: { type: integer, description: Cliente activo y no eliminado, example: 1 }
+        cliente_id: { type: integer, description: 'Cliente activo y no eliminado. Para ventas sin datos del comprador se usa el cliente `CONSUMIDOR FINAL` (RUC 9999999999999)', example: 1 }
         forma_pago: { type: string, enum: [efectivo, tarjeta, transferencia], example: efectivo }
         observacion: { type: string, maxLength: 1000, nullable: true }
         items:

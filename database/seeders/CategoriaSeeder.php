@@ -8,11 +8,11 @@ use Illuminate\Database\Seeder;
 class CategoriaSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Categorías de una tienda de tecnología.
      */
     public function run(): void
     {
-        $nombres = ['Abarrotes', 'Bebidas', 'Lácteos', 'Limpieza', 'Cuidado personal', 'Snacks'];
+        $nombres = ['Laptops', 'Celulares', 'Tablets', 'Audio', 'Monitores', 'Impresoras', 'Accesorios'];
 
         foreach ($nombres as $nombre) {
             Categoria::factory()->create(['nombre' => $nombre]);

@@ -24,12 +24,21 @@ class FacturaSeeder extends Seeder
         $clientes = Cliente::query()->where('activo', true)->get();
         $vendedores = User::role(Rol::Vendedor->value)->get();
 
+        // Fechas ordenadas: la factura 001 es la más antigua, como en la realidad, para que el kardex cuadre.
+        $fechas = collect(range(1, 30))
+            ->map(fn () => fake()->dateTimeBetween('-3 months'))
+            ->sort()
+            ->values();
+
         for ($numero = 1; $numero <= 30; $numero++) {
-            DB::transaction(function () use ($numero, $clientes, $vendedores): void {
+            DB::transaction(function () use ($numero, $clientes, $vendedores, $fechas): void {
                 $factura = Factura::factory()
                     ->for($clientes->random())
                     ->for($vendedores->random(), 'vendedor')
-                    ->create(['numero' => sprintf('001-001-%09d', $numero)]);
+                    ->create([
+                        'numero' => sprintf('001-001-%09d', $numero),
+                        'fecha_emision' => $fechas[$numero - 1],
+                    ]);
 
                 $productos = Producto::query()
                     ->where('activo', true)
